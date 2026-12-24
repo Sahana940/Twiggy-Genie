@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Twiggy Genie</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f3f7f4;color:#15281f}h1,h2{font-family:'Baloo 2',sans-serif;margin:0}
+header{background:#175c3f;color:#ffd166;padding:12px 20px}main{display:flex;flex-wrap:wrap;gap:20px;max-width:960px;margin:20px auto;padding:0 12px}
+#left{flex:2 1 340px}aside{flex:1 1 240px;background:#fff;border-top:6px solid #ffd166;padding:16px;align-self:start}
+#log div{margin:8px 0;padding:8px 12px;background:#fff;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}#log .me{background:#d8eee1;margin-left:15%}#log details{font-size:13px}
+input,select,button{font:inherit;padding:8px;margin:3px 0;border:1px solid #9ab5a5;border-radius:6px}button{background:#175c3f;color:#fff;cursor:pointer}#f{display:flex;gap:6px}#t{flex:1}[hidden]{display:none!important}
+</style>
+<header><h1>Twiggy Genie</h1></header><main>
+<section id="left"><div id="auth"><h2>Sign in</h2>
+<input id="email" type="email" placeholder="Email"> <input id="pw" type="password" placeholder="Password"><br>
+<select id="city"><option>Bengaluru<option>Mumbai<option>Delhi<option>Hyderabad<option>Chennai<option>Pune</select>
+<select id="diet"><option>veg<option>jain<option>eggetarian<option>nonveg</select>
+<input id="al" placeholder="Allergies, comma separated"> <input id="bud" type="number" value="500" aria-label="Budget"> <input id="addr" placeholder="Address"><br>
+<button id="in">Log in</button> <button id="up">Sign up</button><p id="err"></p></div>
+<div id="chat" hidden><div id="log" aria-live="polite"></div><form id="f"><input id="t" placeholder="Spicy veg under ₹300 in 30 minutes" required><button>Send</button></form></div></section>
+<aside><h2>Your cart</h2><div id="cart">Nothing added yet.</div></aside></main>
+<script>
+const $=i=>document.getElementById(i);let token;
+const add=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;e.className=cls||'';$('log').append(e);e.scrollIntoView();return e};
+function cart(c){$('cart').textContent='';for(const l of c.items){const p=document.createElement('p');p.textContent=`${l.quantity} × ${l.name}: ₹${l.amount}`;$('cart').append(p)}
+const t=document.createElement('strong');t.textContent=c.items.length?`Total ₹${c.total}${c.over_budget?' (over your budget)':''}`:'Nothing added yet.';$('cart').append(t)}
+async function enter(path){const body={email:$('email').value,password:$('pw').value};
+if(path=='signup')body.profile={city:$('city').value,diet:$('diet').value,allergens:$('al').value.split(',').filter(x=>x.trim()),budget:+$('bud').value,address:$('addr').value};
+const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();
+if(!r.ok){$('err').textContent=typeof j.detail=='string'?j.detail:'Check your details.';return}
+token=j.token;$('auth').hidden=true;$('chat').hidden=false;cart(await(await fetch('/api/cart',{headers:{Authorization:'Bearer '+token}})).json())}
+$('in').onclick=()=>enter('login');$('up').onclick=()=>enter('signup');
+$('f').onsubmit=async e=>{e.preventDefault();const text=$('t').value,btn=$('f').lastElementChild;$('t').value='';add('div',text,'me');btn.disabled=true;
+try{const r=await fetch('/api/chat',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({text})});
+const rd=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
+for(;;){const{value,done}=await rd.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
+for(const p of parts){const{type,data}=JSON.parse(p.slice(6));
+if(type=='tool'){const d=add('div',''),x=document.createElement('details'),s=document.createElement('summary');s.textContent='Used '+data.name;x.append(s,JSON.stringify(data));d.append(x)}
+if(type=='text')add('div',data);if(type=='done')cart(data.cart)}}}catch{add('div','Connection lost. Send that again.')}btn.disabled=false};
+</script>
